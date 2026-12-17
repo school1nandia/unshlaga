@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Монгол бичиг ба Дэлгэмэл бичгийн түүх - ТВ Уншлагын Самбар</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Mongolian&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8f5ee;
+            background-image: 
+                radial-gradient(circle at 18% 15%, rgba(245, 158, 11, 0.14) 0%, transparent 45%),
+                radial-gradient(circle at 82% 85%, rgba(14, 165, 233, 0.10) 0%, transparent 45%),
+                linear-gradient(180deg, #fcfaf5 0%, #f3ede0 50%, #fcfaf5 100%);
+            color: #1e293b;
+            overflow: hidden;
+        }
+        .mongolian-vertical {
+            writing-mode: vertical-lr;
+            -webkit-writing-mode: vertical-lr;
+            font-family: 'Noto Sans Mongolian', serif;
+            text-orientation: sideways;
+        }
+        /* Цайвар, цэвэрхэн ТВ Телепромптерийн дэлгэц */
+        .teleprompter-stage {
+            position: relative;
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 253, 248, 0.98) 50%, rgba(255, 255, 255, 0.94) 100%);
+            box-shadow: 
+                0 20px 50px -12px rgba(180, 130, 50, 0.15),
+                0 0 0 1px rgba(217, 119, 6, 0.25),
+                inset 0 0 50px rgba(254, 243, 199, 0.35);
+            mask-image: linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%);
+            -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%);
+        }
+        /* ТВ Уншлагын төв шугам (Focus Line) */
+        .reading-focus-band {
+            position: absolute;
+            top: 46%;
+            left: 0;
+            right: 0;
+            height: 82px;
+            transform: translateY(-50%);
+            background: linear-gradient(90deg, transparent 0%, rgba(245, 158, 11, 0.08) 15%, rgba(245, 158, 11, 0.13) 50%, rgba(245, 158, 11, 0.08) 85%, transparent 100%);
+            border-top: 1px solid rgba(217, 119, 6, 0.25);
+            border-bottom: 1px solid rgba(217, 119, 6, 0.25);
+            pointer-events: none;
+            z-index: 5;
+        }
+        /* Гүйх текстийн хөдөлгөөн */
+        #scrollingTrack {
+            will-change: transform;
+        }
+        /* Бүх текст нэг жигд, тод уншигдах загвар (өнгөөр тодруулахгүй) */
+        .sentence-block {
+            display: inline;
+            padding: 2px 4px;
+            border-radius: 8px;
+            color: #1e293b;
+            transition: color 0.2s ease, background-color 0.2s ease;
+            cursor: pointer;
+        }
+        .sentence-block:hover {
+            background-color: rgba(245, 158, 11, 0.12);
+            color: #92400e;
+        }
+        /* Дууны долгион */
+        .eq-bar {
+            width: 3px;
+            background: linear-gradient(to top, #d97706, #f59e0b);
+            border-radius: 9999px;
+            height: 4px;
+            transition: height 0.15s ease;
+        }
+        .is-playing .eq-bar:nth-child(1) { animation: eqAnim 0.45s infinite alternate; }
+        .is-playing .eq-bar:nth-child(2) { animation: eqAnim 0.32s infinite alternate 0.1s; }
+        .is-playing .eq-bar:nth-child(3) { animation: eqAnim 0.55s infinite alternate 0.2s; }
+        .is-playing .eq-bar:nth-child(4) { animation: eqAnim 0.4s infinite alternate 0.15s; }
+        @keyframes eqAnim {
+            0% { height: 4px; }
+            100% { height: 18px; }
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col justify-between selection:bg-amber-300 selection:text-slate-900 relative">
+
+    <!-- Нууц MP3 файл сонгогч (хүсвэл өөр файл солих боломжтой) -->
+    <input type="file" id="mp3FileInput" accept="audio/*" class="hidden">
+    <!-- GitHub дээрх voice.mp3 файлыг автоматаар унших тоглуулагч -->
+    <audio id="realAudioPlayer" src="voice.mp3" preload="auto"></audio>
+
+    <!-- Арын чимэглэлийн босоо бичгийн зөөлөн усан хээ -->
+    <div class="fixed inset-0 pointer-events-none z-0 overflow-hidden flex justify-between px-4 sm:px-10 opacity-[0.06] select-none">
+        <div class="mongolian-vertical text-5xl sm:text-7xl text-amber-700 font-bold tracking-widest pt-12">
+            ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ  бол ᠣᠶᠤᠨ ᠰᠣᠶᠣᠯ ᠤᠨ ᠭᠠᠶᠢᠬᠠᠮᠰᠢᠭᠲᠤ ᠥᠪ
+        </div>
+        <div class="mongolian-vertical text-5xl sm:text-7xl text-amber-800 font-bold tracking-widest pt-24 hidden md:block">
+            ᠲᠡᠩᠭᠡᠷᠢ ᠡᠴᠡ ᠭᠠᠵᠠᠷ ᠯᠤᠭ᠎ᠠ ᠪᠠᠭᠤᠬᠤ ᠪᠣᠰᠣᠭ᠎ᠠ ᠪᠢᠴᠢᠭ
+        </div>
+    </div>
+
+    <!-- Дээд цайвар толгой хэсэг -->
+    <header class="relative z-30 bg-white/85 backdrop-blur-md border-b border-amber-200/80 shadow-sm">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-500 via-amber-600 to-orange-600 text-white flex items-center justify-center font-black shadow-md shadow-amber-500/20 shrink-0">
+                    <span class="mongolian-vertical text-xl leading-none">ᠮ</span>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-sm sm:text-lg font-extrabold text-slate-900 tracking-wide">Монгол бичиг ба Дэлгэмэл бичгийн түүх</h1>
+                        <span class="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">TV TELEPROMPTER</span>
+                    </div>
+                    <p id="audioSourceStatus" class="text-xs text-slate-500">Аудио төлөв шалгаж байна...</p>
+                </div>
+            </div>
+
+            <!-- Баруун талын удирдлагууд -->
+            <div class="flex items-center gap-2">
+                <!-- Өөр MP3 сонгох товч -->
+                <button id="uploadMp3Btn" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 transition cursor-pointer flex items-center gap-1.5" title="Өөр MP3 файл сонгох">
+                    <span>🎙️</span>
+                    <span id="uploadMp3Label">MP3 солих</span>
+                </button>
+
+                <!-- Арын аялгуу -->
+                <button id="bgMusicToggleBtn" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100 transition cursor-pointer hidden sm:flex items-center gap-1.5">
+                    <span>🎶</span>
+                    <span id="bgMusicLabel">Ая: Асаалттай</span>
+                </button>
+
+                <!-- Үсгийн хэмжээ -->
+                <div class="flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200">
+                    <button id="fontMinusBtn" class="px-2 py-1 text-xs font-bold text-slate-600 hover:text-amber-700 rounded-lg hover:bg-white transition cursor-pointer">A-</button>
+                    <span id="fontSizeLabel" class="px-1.5 text-xs font-semibold text-amber-700">100%</span>
+                    <button id="fontPlusBtn" class="px-2 py-1 text-xs font-bold text-slate-600 hover:text-amber-700 rounded-lg hover:bg-white transition cursor-pointer">A+</button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Үндсэн ТВ Телепромптер Дэлгэц -->
+    <main class="relative z-10 flex-1 max-w-5xl w-full mx-auto px-4 py-4 sm:py-6 flex flex-col justify-center overflow-hidden">
+        
+        <!-- Дээд жижиг мэдээллийн мөр -->
+        <div class="mb-3 flex items-center justify-between px-2 text-xs text-slate-600">
+            <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
+                <span>Текст ТВ дэлгэц шиг зөөлөн дээш урсан гүйж, дуу хоолойтой зэрэгцэн явна</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="hidden sm:inline text-slate-500">Хэсэг:</span>
+                <span id="activeSentencePreview" class="font-bold text-amber-800 bg-amber-100/80 px-3 py-0.5 rounded-full border border-amber-300">
+                    Бэлэн
+                </span>
+            </div>
+        </div>
+
+        <!-- Цайвар алтан хүрээтэй ТВ Уншлагын Самбар -->
+        <div class="relative flex-1 rounded-3xl border border-amber-300/80 bg-white/70 p-1.5 shadow-xl overflow-hidden flex flex-col">
+            <!-- Булангийн алтан хээн чимэглэл -->
+            <div class="absolute top-3 left-3 w-7 h-7 border-t-2 border-l-2 border-amber-500/60 rounded-tl-xl pointer-events-none z-20"></div>
+            <div class="absolute top-3 right-3 w-7 h-7 border-t-2 border-r-2 border-amber-500/60 rounded-tr-xl pointer-events-none z-20"></div>
+            <div class="absolute bottom-3 left-3 w-7 h-7 border-b-2 border-l-2 border-amber-500/60 rounded-bl-xl pointer-events-none z-20"></div>
+            <div class="absolute bottom-3 right-3 w-7 h-7 border-b-2 border-r-2 border-amber-500/60 rounded-br-xl pointer-events-none z-20"></div>
+
+            <!-- Төвийн унших шугамын заагч сумнууд -->
+            <div class="reading-focus-band">
+                <div class="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 text-amber-600 text-xs sm:text-sm font-bold">▶</div>
+                <div class="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 text-amber-600 text-xs sm:text-sm font-bold">◀</div>
+            </div>
+
+            <!-- Гүйх текстийн тайз -->
+            <div id="teleprompterViewport" class="teleprompter-stage flex-1 rounded-2xl overflow-hidden relative px-6 sm:px-14 md:px-20">
+                <div id="scrollingTrack" class="pt-[38vh] pb-[48vh]">
+                    <div id="paperContent" class="space-y-9 text-xl sm:text-2xl md:text-[27px] leading-[1.95] tracking-wide font-medium text-center sm:text-left">
+                        <!-- JavaScript-ээр өгүүлбэрүүд энд үүснэ -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Доод талын цайвар удирдлагын самбар -->
+    <footer class="relative z-30 bg-white/95 backdrop-blur-md border-t border-amber-200/80 shadow-[0_-4px_20px_rgba(0,0,0,0.04)]">
+        <div class="max-w-5xl mx-auto px-4 py-3.5 space-y-2.5">
+            
+            <!-- Явцын шугам -->
+            <div class="flex items-center gap-3">
+                <span id="currentTimeText" class="text-xs font-mono font-bold text-amber-700 w-11 text-right">00:00</span>
+                <div id="seekBarContainer" class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden cursor-pointer relative border border-slate-300/70">
+                    <div id="seekBarFill" class="h-full bg-gradient-to-r from-amber-500 via-amber-400 to-orange-500 w-0 rounded-full transition-all duration-100"></div>
+                </div>
+                <span id="totalTimeText" class="text-xs font-mono font-semibold text-slate-500 w-11">03:17</span>
+            </div>
+
+            <!-- Удирдлагын товчлуурууд -->
+            <div class="flex items-center justify-between gap-2">
+                <!-- Зүүн: Дууны долгион ба Хурд -->
+                <div class="flex items-center gap-2.5">
+                    <div id="eqVisualizer" class="flex items-end gap-0.5 h-6 px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200">
+                        <div class="eq-bar"></div>
+                        <div class="eq-bar"></div>
+                        <div class="eq-bar"></div>
+                        <div class="eq-bar"></div>
+                    </div>
+                    <button id="speedBtn" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-amber-800 border border-slate-200 transition cursor-pointer" title="Унших хурд">
+                        1.0x
+                    </button>
+                </div>
+
+                <!-- Төв: Өмнөх, Унших/Зогсоох, Дараагийн -->
+                <div class="flex items-center gap-2.5 sm:gap-4">
+                    <button id="prevSentenceBtn" class="p-2.5 rounded-xl text-slate-500 hover:text-amber-700 hover:bg-amber-50 border border-transparent hover:border-amber-200 transition cursor-pointer" title="Өмнөх өгүүлбэр">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12.066 11.2a1 1 0 000 1.6l5.334 4A1 1 0 0019 16V8a1 1 0 00-1.6-.8l-5.333 4zM4.066 11.2a1 1 0 000 1.6l5.334 4A1 1 0 0011 16V8a1 1 0 00-1.6-.8l-5.334 4z"/></svg>
+                    </button>
+
+                    <button id="playPauseBtn" class="px-7 py-3 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-600 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-extrabold text-sm flex items-center gap-2 shadow-lg shadow-amber-500/25 transition transform active:scale-95 cursor-pointer">
+                        <svg id="playIcon" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                        <svg id="pauseIcon" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                        <span id="playBtnLabel">Уншиж эхлэх</span>
+                    </button>
+
+                    <button id="nextSentenceBtn" class="p-2.5 rounded-xl text-slate-500 hover:text-amber-700 hover:bg-amber-50 border border-transparent hover:border-amber-200 transition cursor-pointer" title="Дараагийн өгүүлбэр">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.933 12.8a1 1 0 000-1.6L6.6 7.2A1 1 0 005 8v8a1 1 0 001.6.8l5.333-4zM19.933 12.8a1 1 0 000-1.6l-5.333-4A1 1 0 0013 8v8a1 1 0 001.6.8l5.333-4z"/></svg>
+                    </button>
+                </div>
+
+                <!-- Баруун: Эхнээс нь -->
+                <div class="flex items-center gap-2">
+                    <button id="restartBtn" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 border border-slate-200 transition cursor-pointer">
+                        Эхнээс нь
+                    </button>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * Өгүүлбэр бүрийн эхлэх ба дуусах секундийн хуваарь (197 секунд / 03:17 MP3 бичлэгт тааруулсан)
+         */
+        const sections = [
+            {
+                type: "heading",
+                icon: "📜",
+                sentences: [
+                    { text: "Монгол бичиг буюу босоо бичгийн түүх.", start: 0.2, end: 3.6 }
+                ]
+            },
+            {
+                type: "paragraph",
+                sentences: [
+                    { text: "Монголчуудын оюуны соёлын гайхамшигт өв болох үндэсний монгол бичиг нь мянга гаруй жилийн түүхтэй.", start: 4.1, end: 11.4 },
+                    { text: "Судлаачид уг бичгийн гарлыг эртний согд, уйгур бичгээс улбаатай гэж үздэг бөгөөд 13 дугаар зууны эхээр Их Монгол Улс байгуулагдах үед төрийн албан ёсны бичиг болгон баталгаажуулжээ.", start: 11.9, end: 26.2 }
+                ]
+            },
+            {
+                type: "paragraph",
+                sentences: [
+                    { text: "Түүхэн сурвалжид тэмдэглэснээр 1204 онд Чингис хаан Найман аймгийг нэгтгэхдээ тэдний тамга баригч Тататунгааг олзолж, улмаар хан хөвгүүд, ихэс дээдэстээ бичиг үсэг заалгаснаар монгол бичиг төрт ёсны гол хэрэглүүр болсон юм.", start: 26.8, end: 44.2 }
+                ]
+            },
+            {
+                type: "paragraph",
+                sentences: [
+                    { text: "Монгол бичгийн хамгийн өвөрмөц онцлог нь дээрээс доош босоо чиглэлд, зүүнээс баруун тийш мөрлөн бичдэг дэлхий дээрх цорын ганц амьд бичиг гэдэгт оршино.", start: 44.8, end: 56.4 },
+                    { text: "Эртний нүүдэлчид морин дэл дээр, эсвэл өвдөг дээрээ хуйлмал цаас тавин бичихэд босоо бичиг хамгийн тохиромжтой байсан хэмээн үздэг.", start: 56.9, end: 66.8 }
+                ]
+            },
+            {
+                type: "paragraph",
+                sentences: [
+                    { text: "Мөн хэлний олон аялгууг нэгтгэн ойлгох чадвартай энэхүү бичгээр Монголын нууц товчоо тэргүүтэй түүх, уран зохиол, гүн ухааны олон зуун суут бүтээл туурвигдан бидний үед уламжлагдан иржээ.", start: 67.4, end: 82.6 }
+                ]
+            },
+            {
+                type: "heading",
+                icon: "🖋️",
+                sentences: [
+                    { text: "Дэлгэмэл бичиг үсгийн түүх.", start: 83.4, end: 86.5 }
+                ]
+            },
+            {
+                type: "paragraph",
+                sentences: [
+                    { text: "Бичиг үсгийн хөгжлийн түүхэнд хэвтээ болон дэлгэмэл хэлбэрийн бичгүүд нь монголчуудын олон хэл аялгууг нарийн тэмдэглэх эрэл хайгуул, олон улсын харилцаатай нягт холбоотойгоор хөгжиж ирсэн.", start: 87.0, end: 101.8 }
+                ]
+            },
+            {
+                type: "subheading",
+                sentences: [
+                    { text: "Эртний ба дундад зууны дэлгэмэл бичгүүд.", start: 102.5, end: 106.2 }
+                ]
+            },
+            {
+                type: "paragraph",
+                sentences: [
+                    { text: "Монгол нутагт эртнээс хэрэглэгдэж байсан Руни, Орхон Енисейн бичиг болон 17 дугаар зуунд Өндөр гэгээн Занабазарын зохиосон Соёмбо, хэвтээ дөрвөлжин бичгүүд нь зүүнээс баруун тийш дэлгэн хэвтээ чиглэлд бичигддэг авианы бичгүүд байв.", start: 106.7, end: 125.4 },
+                    { text: "Эдгээр нь монгол хэлнээс гадна самгарди, төвөд хэлний авиаг яг таг тэмдэглэх өндөр чадвартай байснаараа онцлогтой.", start: 125.9, end: 135.8 }
+                ]
+            },
+            {
+                type: "subheading",
+                sentences: [
+                    { text: "Орчин үеийн дэлгэмэл бичгүүд.", start: 136.5, end: 139.8 }
+                ]
+            },
+            {
+                type: "paragraph",
+                sentences: [
+                    { text: "20 дугаар зуунд дэлхий нийтийн шинжлэх ухаан, техник технологийн хөгжилтэй хөл нийлүүлэх, бүх нийтийг бичиг үсэгт богино хугацаанд сургах зорилгоор хэвтээ чиглэлийн дэлгэмэл бичгүүдийг нэвтрүүлсэн.", start: 140.3, end: 155.2 },
+                    { text: "Тодруулбал 1930 оноос 1941 он хүртэл латин бичгийг түр хэрэглэж, улмаар 1941 оноос кирилл үсэгт суурилсан шинэ монгол цагаан толгойг албан ёсоор баталсан юм.", start: 155.7, end: 172.0 }
+                ]
+            },
+            {
+                type: "paragraph",
+                sentences: [
+                    { text: "Өнөөдөр монголчууд мянганы түүхтэй босоо монгол бичгээ дээдлэн сэргээхийн зэрэгцээ орчин цагийн дэлгэмэл кирилл бичгийг хослуулан хэрэглэж, өв уламжлал ба орчин үеийн хөгжлийг тэнцвэртэй авч яваа хос бичигтэн ард түмэн билээ.", start: 172.6, end: 196.5 }
+                ]
+            }
+        ];
+
+        let totalDuration = 197.0;
+        let sentencesList = [];
+        let currentSentenceIdx = 0;
+        let isPlaying = false;
+        let playbackRate = 1.0;
+        let elapsedSeconds = 0;
+        let lastFrameTime = null;
+        let rafId = null;
+        let bgMusicOn = true;
+        let bgLoop = null;
+        let useExternalMp3 = false;
+
+        const paperContent = document.getElementById('paperContent');
+        const scrollingTrack = document.getElementById('scrollingTrack');
+        const teleprompterViewport = document.getElementById('teleprompterViewport');
+        const playPauseBtn = document.getElementById('playPauseBtn');
+        const playIcon = document.getElementById('playIcon');
+        const pauseIcon = document.getElementById('pauseIcon');
+        const playBtnLabel = document.getElementById('playBtnLabel');
+        const eqVisualizer = document.getElementById('eqVisualizer');
+        const activeSentencePreview = document.getElementById('activeSentencePreview');
+        const seekBarContainer = document.getElementById('seekBarContainer');
+        const seekBarFill = document.getElementById('seekBarFill');
+        const currentTimeText = document.getElementById('currentTimeText');
+        const totalTimeText = document.getElementById('totalTimeText');
+        const speedBtn = document.getElementById('speedBtn');
+        const bgMusicToggleBtn = document.getElementById('bgMusicToggleBtn');
+        const bgMusicLabel = document.getElementById('bgMusicLabel');
+        const mp3FileInput = document.getElementById('mp3FileInput');
+        const uploadMp3Btn = document.getElementById('uploadMp3Btn');
+        const uploadMp3Label = document.getElementById('uploadMp3Label');
+        const audioSourceStatus = document.getElementById('audioSourceStatus');
+        const realAudioPlayer = document.getElementById('realAudioPlayer');
+
+        function formatTime(sec) {
+            const s = Math.max(0, Math.floor(sec));
+            const mins = String(Math.floor(s / 60)).padStart(2, '0');
+            const secs = String(s % 60).padStart(2, '0');
+            return `${mins}:${secs}`;
+        }
+
+        // GitHub дээрх voice.mp3 файлыг автоматаар илрүүлэх
+        realAudioPlayer.addEventListener('loadedmetadata', () => {
+            if (realAudioPlayer.duration && !isNaN(realAudioPlayer.duration)) {
+                totalDuration = realAudioPlayer.duration;
+                totalTimeText.textContent = formatTime(totalDuration);
+            }
+            if (!useExternalMp3) {
+                useExternalMp3 = true;
+                uploadMp3Label.textContent = "voice.mp3 ✓";
+                uploadMp3Btn.className = "px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100 transition cursor-pointer flex items-center gap-1.5";
+                audioSourceStatus.textContent = "Аудио бэлэн: voice.mp3 (Автомат холбогдсон)";
+            }
+        });
+
+        // Хэрэв voice.mp3 байхгүй бол дуугарахгүйгээр чимээгүй урсгана
+        realAudioPlayer.addEventListener('error', () => {
+            if (!useExternalMp3) {
+                audioSourceStatus.textContent = "Горим: Дуу хоолой холбогдоогүй (Чимээгүй гүйх горим)";
+            }
+        });
+
+        // Хэрэглэгч хүсвэл гараар өөр MP3 файл сонгох
+        uploadMp3Btn.addEventListener('click', () => {
+            mp3FileInput.click();
+        });
+
+        mp3FileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            pauseReading();
+            const fileUrl = URL.createObjectURL(file);
+            realAudioPlayer.src = fileUrl;
+            useExternalMp3 = true;
+
+            uploadMp3Label.textContent = "MP3 холбогдсон ✓";
+            uploadMp3Btn.className = "px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100 transition cursor-pointer flex items-center gap-1.5";
+            audioSourceStatus.textContent = `Холбосон файл: ${file.name}`;
+            jumpToSentence(0, true);
+        });
+
+        realAudioPlayer.addEventListener('ended', () => {
+            stopReading(true);
+        });
+
+        // Арын зөөлөн пентатоник хөгжим
+        async function initBgMusic() {
+            if (bgLoop) return;
+            await Tone.start();
+            const reverb = new Tone.Reverb({ decay: 3.5, wet: 0.45 }).toDestination();
+            const synth = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: "sine" },
+                envelope: { attack: 0.6, decay: 1.0, sustain: 0.3, release: 2.0 }
+            }).connect(reverb);
+            synth.volume.value = -24;
+
+            const notes = ["C4", "D4", "E4", "G4", "A4", "G4", "E4", "D4"];
+            let step = 0;
+            bgLoop = new Tone.Loop((time) => {
+                if (isPlaying && bgMusicOn && !useExternalMp3) {
+                    synth.triggerAttackRelease(notes[step % notes.length], "2n", time);
+                    step++;
+                }
+            }, "2n");
+            Tone.Transport.start();
+            bgLoop.start(0);
+        }
+
+        bgMusicToggleBtn.addEventListener('click', () => {
+            bgMusicOn = !bgMusicOn;
+            if (bgMusicOn) {
+                bgMusicLabel.textContent = "Ая: Асаалттай";
+                bgMusicToggleBtn.className = "px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100 transition cursor-pointer hidden sm:flex items-center gap-1.5";
+            } else {
+                bgMusicLabel.textContent = "Ая: Унтраалттай";
+                bgMusicToggleBtn.className = "px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-500 border border-slate-200 hover:bg-slate-200 transition cursor-pointer hidden sm:flex items-center gap-1.5";
+            }
+        });
+
+        // Эх бичвэрийг өгүүлбэрээр нь үүсгэх (үг нэг бүрээр гэрэлтүүлэхгүй)
+        function buildReaderContent() {
+            paperContent.innerHTML = '';
+            sentencesList = [];
+
+            sections.forEach((sec) => {
+                let blockEl;
+                if (sec.type === 'heading') {
+                    blockEl = document.createElement('h2');
+                    blockEl.className = 'text-2xl sm:text-3xl md:text-4xl font-extrabold text-amber-800 border-b border-amber-300/80 pb-3 pt-4 flex items-center justify-center sm:justify-start gap-3';
+                    const iconSpan = document.createElement('span');
+                    iconSpan.textContent = sec.icon || '📜';
+                    blockEl.appendChild(iconSpan);
+                } else if (sec.type === 'subheading') {
+                    blockEl = document.createElement('h3');
+                    blockEl.className = 'text-xl sm:text-2xl font-bold text-sky-800 border-l-4 border-sky-500 pl-4 py-1';
+                } else {
+                    blockEl = document.createElement('p');
+                    blockEl.className = 'leading-[1.95]';
+                }
+
+                sec.sentences.forEach((sentObj) => {
+                    const span = document.createElement('span');
+                    span.textContent = sentObj.text;
+                    span.className = 'sentence-block sentence-upcoming';
+
+                    const capturedSentIdx = sentencesList.length;
+                    span.addEventListener('click', () => {
+                        jumpToSentence(capturedSentIdx, true);
+                    });
+
+                    blockEl.appendChild(span);
+                    blockEl.appendChild(document.createTextNode(' '));
+
+                    sentencesList.push({
+                        index: capturedSentIdx,
+                        text: sentObj.text,
+                        start: sentObj.start,
+                        end: sentObj.end,
+                        element: span
+                    });
+                });
+
+                paperContent.appendChild(blockEl);
+            });
+
+            totalTimeText.textContent = formatTime(totalDuration);
+            setTimeout(() => centerTeleprompterOnSentence(0), 60);
+        }
+
+        function centerTeleprompterOnSentence(targetIdx) {
+            const sentObj = sentencesList[targetIdx];
+            if (!sentObj) return;
+            const el = sentObj.element;
+            const viewportHeight = teleprompterViewport.clientHeight;
+            const focusY = viewportHeight * 0.46;
+            const elOffsetTop = el.offsetTop;
+            const elHeight = el.offsetHeight;
+            const translateY = focusY - (elOffsetTop + Math.min(elHeight, 80) / 2);
+            scrollingTrack.style.transition = 'transform 0.5s cubic-bezier(0.22, 1, 0.36, 1)';
+            scrollingTrack.style.transform = `translateY(${translateY}px)`;
+        }
+
+        // Текстийг дуу хоолойн хугацаатай яг зэрэгцүүлэн зөөлөн, тасралтгүй дээш гүйлгэх
+        function smoothScrollByTime(sec) {
+            if (!sentencesList.length) return;
+            const viewportHeight = teleprompterViewport.clientHeight;
+            const focusY = viewportHeight * 0.46;
+
+            const firstEl = sentencesList[0].element;
+            const lastEl = sentencesList[sentencesList.length - 1].element;
+
+            const startY = focusY - (firstEl.offsetTop + 20);
+            const endY = focusY - (lastEl.offsetTop + lastEl.offsetHeight / 2);
+
+            const progress = Math.max(0, Math.min(1, sec / totalDuration));
+            const currentY = startY + (endY - startY) * progress;
+
+            scrollingTrack.style.transition = 'none';
+            scrollingTrack.style.transform = `translateY(${currentY}px)`;
+        }
+
+        function highlightSentence(targetIdx) {
+            if (targetIdx < 0 || targetIdx >= sentencesList.length) return;
+            currentSentenceIdx = targetIdx;
+            activeSentencePreview.textContent = `${targetIdx + 1} / ${sentencesList.length}`;
+        }
+
+        function getBestVoice() {
+            if (!('speechSynthesis' in window)) return null;
+            const voices = window.speechSynthesis.getVoices();
+            if (!voices || voices.length === 0) return null;
+            return (
+                voices.find(v => v.lang.toLowerCase().includes('mn')) ||
+                voices.find(v => v.lang.toLowerCase().includes('ru')) ||
+                voices.find(v => v.lang.toLowerCase().includes('kk')) ||
+                voices.find(v => v.default) ||
+                voices[0]
+            );
+        }
+
+        let lastSpokenSentence = -1;
+        function triggerVoiceForSentence(sentIdx) {
+            // MP3 файл холбогдоогүй үед хиймэл дуу хоолой дуугаргахгүй
+            return;
+        }
+
+        function syncFrame(now) {
+            if (!isPlaying) return;
+
+            if (useExternalMp3) {
+                elapsedSeconds = realAudioPlayer.currentTime;
+            } else {
+                if (lastFrameTime !== null) {
+                    const deltaSec = ((now - lastFrameTime) / 1000) * playbackRate;
+                    elapsedSeconds += deltaSec;
+                }
+                lastFrameTime = now;
+
+                if (elapsedSeconds >= totalDuration) {
+                    elapsedSeconds = totalDuration;
+                    updateUIByTime(elapsedSeconds);
+                    stopReading(true);
+                    return;
+                }
+            }
+
+            updateUIByTime(elapsedSeconds);
+            rafId = requestAnimationFrame(syncFrame);
+        }
+
+        function updateUIByTime(sec) {
+            const percent = Math.min(100, (sec / totalDuration) * 100);
+            seekBarFill.style.width = `${percent}%`;
+            currentTimeText.textContent = formatTime(sec);
+
+            // Текстийг тасралтгүй, зөөлөн дээш урсгана
+            smoothScrollByTime(sec);
+
+            let matchedSentIdx = currentSentenceIdx;
+            for (let i = 0; i < sentencesList.length; i++) {
+                if (sec >= sentencesList[i].start && sec <= sentencesList[i].end) {
+                    matchedSentIdx = i;
+                    break;
+                } else if (sec < sentencesList[i].start) {
+                    matchedSentIdx = Math.max(0, i - 1);
+                    break;
+                }
+            }
+
+            if (matchedSentIdx !== currentSentenceIdx || (isPlaying && !useExternalMp3 && matchedSentIdx !== lastSpokenSentence)) {
+                highlightSentence(matchedSentIdx);
+                if (isPlaying && !useExternalMp3 && matchedSentIdx !== lastSpokenSentence) {
+                    triggerVoiceForSentence(matchedSentIdx);
+                }
+            }
+        }
+
+        async function startReading() {
+            if (elapsedSeconds >= totalDuration - 0.2) {
+                elapsedSeconds = 0;
+                currentSentenceIdx = 0;
+                lastSpokenSentence = -1;
+                if (useExternalMp3) realAudioPlayer.currentTime = 0;
+            }
+
+            isPlaying = true;
+            lastFrameTime = performance.now();
+            playIcon.classList.add('hidden');
+            pauseIcon.classList.remove('hidden');
+            playBtnLabel.textContent = "Түр зогсоох";
+            eqVisualizer.classList.add('is-playing');
+            highlightSentence(currentSentenceIdx);
+
+            if (useExternalMp3) {
+                realAudioPlayer.playbackRate = playbackRate;
+                realAudioPlayer.play();
+            }
+
+            if (rafId) cancelAnimationFrame(rafId);
+            rafId = requestAnimationFrame(syncFrame);
+        }
+
+        function pauseReading() {
+            isPlaying = false;
+            lastFrameTime = null;
+            if (rafId) cancelAnimationFrame(rafId);
+            if (useExternalMp3) {
+                realAudioPlayer.pause();
+            } else if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+            playIcon.classList.remove('hidden');
+            pauseIcon.classList.add('hidden');
+            playBtnLabel.textContent = "Үргэлжлүүлэх";
+            eqVisualizer.classList.remove('is-playing');
+        }
+
+        function stopReading(completed = false) {
+            isPlaying = false;
+            lastFrameTime = null;
+            if (rafId) cancelAnimationFrame(rafId);
+            if (useExternalMp3) {
+                realAudioPlayer.pause();
+            } else if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+            playIcon.classList.remove('hidden');
+            pauseIcon.classList.add('hidden');
+            playBtnLabel.textContent = completed ? "Дахин унших" : "Уншиж эхлэх";
+            eqVisualizer.classList.remove('is-playing');
+            if (completed) {
+                highlightSentence(sentencesList.length - 1);
+                activeSentencePreview.textContent = "Дууслаа ✓";
+            }
+        }
+
+        function jumpToSentence(sentIdx, autoPlay = false) {
+            const clamped = Math.max(0, Math.min(sentencesList.length - 1, sentIdx));
+            const targetSent = sentencesList[clamped];
+            elapsedSeconds = targetSent.start;
+            lastSpokenSentence = -1;
+            highlightSentence(clamped);
+            currentTimeText.textContent = formatTime(elapsedSeconds);
+            seekBarFill.style.width = `${(elapsedSeconds / totalDuration) * 100}%`;
+
+            if (useExternalMp3) {
+                realAudioPlayer.currentTime = elapsedSeconds;
+            }
+
+            if (isPlaying || autoPlay) {
+                isPlaying = true;
+                lastFrameTime = performance.now();
+                playIcon.classList.add('hidden');
+                pauseIcon.classList.remove('hidden');
+                playBtnLabel.textContent = "Түр зогсоох";
+                eqVisualizer.classList.add('is-playing');
+
+                if (useExternalMp3) {
+                    realAudioPlayer.playbackRate = playbackRate;
+                    realAudioPlayer.play();
+                }
+
+                if (rafId) cancelAnimationFrame(rafId);
+                rafId = requestAnimationFrame(syncFrame);
+            } else {
+                centerTeleprompterOnSentence(clamped);
+            }
+        }
+
+        playPauseBtn.addEventListener('click', () => {
+            if (isPlaying) pauseReading();
+            else startReading();
+        });
+
+        document.getElementById('prevSentenceBtn').addEventListener('click', () => {
+            const prevSent = Math.max(0, currentSentenceIdx - 1);
+            jumpToSentence(prevSent, isPlaying);
+        });
+
+        document.getElementById('nextSentenceBtn').addEventListener('click', () => {
+            const nextSent = Math.min(sentencesList.length - 1, currentSentenceIdx + 1);
+            jumpToSentence(nextSent, isPlaying);
+        });
+
+        document.getElementById('restartBtn').addEventListener('click', () => {
+            jumpToSentence(0, true);
+        });
+
+        seekBarContainer.addEventListener('click', (e) => {
+            const rect = seekBarContainer.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            const targetSec = ratio * totalDuration;
+            let targetS = 0;
+            for (let i = 0; i < sentencesList.length; i++) {
+                if (targetSec >= sentencesList[i].start) targetS = i;
+            }
+            jumpToSentence(targetS, isPlaying);
+        });
+
+        const speeds = [0.85, 1.0, 1.2, 1.4];
+        let speedIndex = 1;
+        speedBtn.addEventListener('click', () => {
+            speedIndex = (speedIndex + 1) % speeds.length;
+            playbackRate = speeds[speedIndex];
+            speedBtn.textContent = `${playbackRate.toFixed(playbackRate === 0.85 ? 2 : 1)}x`;
+            if (useExternalMp3) {
+                realAudioPlayer.playbackRate = playbackRate;
+            }
+        });
+
+        let fontScale = 100;
+        const fontSizeLabel = document.getElementById('fontSizeLabel');
+        document.getElementById('fontPlusBtn').addEventListener('click', () => {
+            if (fontScale < 140) {
+                fontScale += 10;
+                paperContent.style.fontSize = `${fontScale}%`;
+                fontSizeLabel.textContent = `${fontScale}%`;
+                centerTeleprompterOnSentence(currentSentenceIdx);
+            }
+        });
+        document.getElementById('fontMinusBtn').addEventListener('click', () => {
+            if (fontScale > 70) {
+                fontScale -= 10;
+                paperContent.style.fontSize = `${fontScale}%`;
+                fontSizeLabel.textContent = `${fontScale}%`;
+                centerTeleprompterOnSentence(currentSentenceIdx);
+            }
+        });
+
+        window.addEventListener('resize', () => centerTeleprompterOnSentence(currentSentenceIdx));
+
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.onvoiceschanged = () => getBestVoice();
+        }
+
+        window.addEventListener('beforeunload', () => {
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        });
+
+        buildReaderContent();
+    </script>
+</body>
+</html>
